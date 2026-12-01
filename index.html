@@ -50,12 +50,15 @@ summary{font-weight:700;cursor:pointer;font-size:15.5px}
 .modebar{display:flex;gap:4px;background:#ece5d3;border-radius:11px;padding:3px;margin-bottom:12px}
 .modebar button{flex:1;padding:8px;border:0;border-radius:9px;background:transparent;font-size:14px;font-weight:600;color:#6d675a}
 .modebar button.on{background:#fff;color:var(--ink);box-shadow:0 2px 5px rgba(60,50,20,.12)}
+#toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:13px 22px;border-radius:99px;font-size:16px;font-weight:700;opacity:0;pointer-events:none;transition:all .35s;z-index:99;box-shadow:0 8px 24px rgba(0,0,0,.3);white-space:nowrap}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.celebrate{background:linear-gradient(135deg,#fff7ed,#fef3c7);border:1px solid #f59e0b;border-radius:16px;padding:16px 18px;margin-bottom:12px;font-size:15px;line-height:1.8}
 </style></head>
 <body>
 <header><div class="hrow"><div class="seal">纸</div><div><h1>政治一页纸 · 学习系统</h1><div class="sub">澄潇宇《这就是一页纸》2027 · 207 张原子小卡 · 简化 FSRS 固定阶梯</div></div></div></header>
 <div class="wrap">
 <div class="bar" id="chips"></div>
-<div class="prog"><i id="progbar" style="width:0%"></i></div><div class="small" id="progtext"></div>
+<div class="prog" style="display:flex"><i id="pb1" style="background:#1f9d55;height:100%"></i><i id="pb2" style="background:#f5c518;height:100%"></i><i id="pb3" style="background:#cbbf9f;height:100%"></i></div><div class="small" id="progtext"></div><div id="toast"></div><div id="sesssummary"></div>
 <nav><button id="nav-today" class="on" onclick="switchView('today')">今日</button><button id="nav-over" onclick="switchView('over')">总览</button><button id="nav-browse" onclick="switchView('browse')">浏览</button><button id="nav-lapse" onclick="switchView('lapse')">忘记本</button></nav>
 
 <div id="view-today">
@@ -118,7 +121,7 @@ shuffle(due);const out=[];let di=0;newSeq.forEach((c,ix)=>{out.push(c);if(ix%3==
 while(di<due.length)out.push(due[di++]);return out}
 function renderHome(){const core=CARDS.filter(c=>c.tier==='core');const m=core.filter(isMastered).length;const pend=core.filter(isPending).length;const calc=CARDS.filter(c=>c.tier==='calc');const calcOk=calc.filter(c=>P[c.num]&&P[c.num].stage>=1).length;const lap=CARDS.filter(c=>P[c.num]&&P[c.num].lapse).length;const q=buildQueue();const newN=q.filter(c=>!P[c.num]).length;
 document.getElementById('chips').innerHTML='<span class="chip">已掌握 <b>'+m+'</b>/'+core.length+'</span><span class="chip">连对2次·待复检 <b>'+pend+'</b></span><span class="chip">今日待学 <b>'+q.length+'</b>（新卡 '+newN+'）</span><span class="chip">计算会算 <b>'+calcOk+'</b>/'+calc.length+'</span><span class="chip">忘记本 <b>'+lap+'</b></span><span class="chip">距12/10掌握 <b>'+daysLeft(MASTER_DATE)+'</b> 天</span><span class="chip">距考试 <b>'+daysLeft('2026-12-19')+'</b> 天</span>';
-document.getElementById('progbar').style.width=(core.length?m/core.length*100:0)+'%';
+const learnedOnly=core.filter(c=>P[c.num]&&!isPending(c)&&!isMastered(c)).length;const tot=core.length||1;document.getElementById('pb1').style.width=(m/tot*100)+'%';document.getElementById('pb2').style.width=(pend/tot*100)+'%';document.getElementById('pb3').style.width=(learnedOnly/tot*100)+'%';
 document.getElementById('progtext').textContent='调度：墨墨式半衰期模型（每张卡有记忆半衰期，按你的反馈涨/跌，在预计快忘时安排复习）· 掌握标准：连续2次「认识」+最近一次在12/8之后+无未清忘记标记';
 document.getElementById('todayinfo').innerHTML='今天是第 '+Math.max(dayIndex(),1)+' 天。今日队列 '+q.length+' 张（到期复习 '+(q.length-newN)+' + 新卡 '+newN+'）。顺序是打散的：新卡按 S→A→B 分层、层内随机洗牌且同组不连排，复习卡每 3 张新卡插 1 张；点「忘记」的卡约 8 张后在本轮重现、明天必再考。';
 document.getElementById('startbtn').style.display=q.length?'block':'none';
@@ -126,7 +129,7 @@ if(!q.length)document.getElementById('todayinfo').innerHTML='今天没有到期�
 function switchView(v){['today','over','browse','lapse'].forEach(x=>{document.getElementById('view-'+x).style.display=v===x?'block':'none';document.getElementById('nav-'+x).className=v===x?'on':''});if(v==='browse')renderBrowse();if(v==='over')renderOver();if(v==='lapse')renderLapse()}
 let sess=null;
 function startSession(){const q=buildSessionQueue();if(!q.length){alert('今天没有到期卡');return}runQueue(q)}
-function runQueue(q){sess={q:q.slice(),i:0,done:0,total:q.length,prev:[]};document.getElementById('empty').style.display='none';document.getElementById('sess').style.display='block';showCard()}
+function runQueue(q){sess={q:q.slice(),i:0,done:0,total:q.length,prev:[],cnt:{ok:0,fz:0,bad:0,nw:0},combo:0,maxcombo:0};document.getElementById('empty').style.display='none';document.getElementById('sess').style.display='block';showCard()}
 function skipCard(){if(!sess)return;const c=sess.q.splice(sess.i,1)[0];sess.q.push(c);if(sess.i>=sess.q.length)sess.i=0;showCard()}
 function setMode(m){MODE=m;localStorage.setItem(LSK+'_mode',m);showCard()}
 let czState=[];
@@ -137,7 +140,7 @@ segs.push({t:'；',b:0})});
 if(segs.length)segs.pop();return segs}
 function czAllOpen(){return czState.every(x=>x)}
 function showCard(){const c=sess.q[sess.i];const p=P[c.num]||{};document.getElementById('prevbar').innerHTML=sess.prev.length?'<button class="skipbtn" onclick="peekPrev(sess.prev.length-1)">← 看上一张（'+sess.prev[sess.prev.length-1].num+' '+esc(sess.prev[sess.prev.length-1].title)+'）</button>':'';
-document.getElementById('sessinfo').textContent='本轮 '+Math.min(sess.done+1,sess.total)+' / '+sess.total+' 张（已评 '+sess.done+'）';
+document.getElementById('sessinfo').textContent='本轮 '+Math.min(sess.done+1,sess.total)+' / '+sess.total+' 张（已评 '+sess.done+'）'+(sess.combo>=2?' · 🔥 连对 ×'+sess.combo:'');
 const tierTag=c.tier==='calc'?'<span class="tag calc">计算 · 只练公式</span>':c.tier==='glance'?'<span class="tag glance">眼熟 · 不背</span>':'<span class="tag '+c.priority+'">'+c.priority+' 级</span>';
 const head='<div class="meta"><span class="tag">'+c.num+'</span><span class="tag">'+esc(c.subject)+' · '+esc(c.section)+'</span>'+tierTag+'<span class="tag">源自 '+c.parentNum+' '+esc(c.parentTitle)+'</span></div><div class="front">'+esc(c.front)+'</div>';
 const box=document.getElementById('cardbox');const act=document.getElementById('sessact');
@@ -163,7 +166,8 @@ function revealAll(){czState=czState.map(()=>true);const c=sess.q[sess.i];const 
 function flip(){const c=sess.q[sess.i];const box=document.getElementById('cardbox');
 box.innerHTML=box.innerHTML+'<div class="back">'+esc(c.coreBack||c.back)+'</div>'+(c.familiarBack?'<div class="fam">眼熟区（读一遍即可）：'+esc(c.familiarBack)+'</div>':'');
 document.getElementById('sessact').innerHTML='<div class="rate"><button class="r1" onclick="rate(1)">忘记</button><button class="r2" onclick="rate(2)">模糊</button><button class="r3" onclick="rate(3)">认识</button></div>'}
-function rate(r){const c=sess.q[sess.i];const t=today();const p=P[c.num]||{stage:-1,streak:0,lapse:false,hist:{},reviews:0};
+function rate(r){const c=sess.q[sess.i];const t=today();const wasNew=!P[c.num];const beforeLearned=CARDS.filter(x=>x.tier==='core'&&P[x.num]).length;const beforePend=CARDS.filter(x=>x.tier==='core'&&isPending(x)).length;const p=P[c.num]||{stage:-1,streak:0,lapse:false,hist:{},reviews:0};
+if(sess&&c.tier==='core'){if(r===3){sess.cnt.ok++;sess.combo++;sess.maxcombo=Math.max(sess.maxcombo,sess.combo)}else{sess.combo=0;if(r===2)sess.cnt.fz++;if(r===1)sess.cnt.bad++}if(wasNew)sess.cnt.nw++}
 if(c.tier==='glance'){p.due='9999-12-31';p.reviews=(p.reviews||0)+1;P[c.num]=p;save();next();return}
 if(c.tier==='calc'){if(r==='ok'){p.stage=1;p.due=addDays(t,2)}else{p.stage=0;p.due=addDays(t,1)}p.reviews=(p.reviews||0)+1;P[c.num]=p;save();next();return}
 p.hist[t]=(p.hist[t]||0)+1;p.reviews=(p.reviews||0)+1;
@@ -174,8 +178,11 @@ if(r===1){p.h=Math.max(0.3,p.h*0.3);p.stage=0;p.streak=0;p.lapse=true;p.dueMin=D
 else if(r===2){p.h=p.h*1.1;p.streak=0;let iv=Math.max(1,Math.round(p.h*0.35));p.due=capDue(addDays(t,iv),c);p.dueMin=null}
 else{p.h=Math.min(p.h*(2.0+(1-prec)),p.h*3);p.streak=(p.streak||0)+1;if(p.streak>=2)p.lapse=false;let iv=Math.max(1,Math.round(p.h*0.35));p.due=capDue(addDays(t,iv),c);p.dueMin=null}
 p.last=t
-P[c.num]=p;save();next()}
-function next(){sess.prev.push(sess.q[sess.i]);sess.done++;sess.i++;if(sess.i>=sess.q.length){const tt=sess.total;sess=null;document.getElementById('prevbar').innerHTML='';document.getElementById('sess').style.display='none';document.getElementById('empty').style.display='block';renderHome();alert('这一轮学完了 🎉 共 '+tt+' 张')}else showCard()}
+P[c.num]=p;save();
+if(c.tier==='core'){const al=CARDS.filter(x=>x.tier==='core'&&P[x.num]).length;const ap=CARDS.filter(x=>x.tier==='core'&&isPending(x)).length;[10,25,50,80,120,160,202].forEach(n=>{if(beforeLearned<n&&al>=n)showToast('🎉 已学 '+n+' 张！');if(beforePend<n&&ap>=n)showToast('🏅 连对2次的卡达到 '+n+' 张，坐等复检转正')});}
+next()}
+function showToast(msg){const el=document.getElementById('toast');el.textContent=msg;el.className='show';clearTimeout(el._t);el._t=setTimeout(()=>{el.className=''},2600)}
+function next(){sess.prev.push(sess.q[sess.i]);sess.done++;sess.i++;if(sess.i>=sess.q.length){const tt=sess.total;sess=null;document.getElementById('prevbar').innerHTML='';document.getElementById('sess').style.display='none';document.getElementById('empty').style.display='block';renderHome();document.getElementById('sesssummary').innerHTML='<div class="celebrate">🎉 <b>这一轮打完！</b>共 '+tt+' 张：认识 '+sess.cnt.ok+' · 模糊 '+sess.cnt.fz+' · 忘记 '+sess.cnt.bad+(sess.cnt.nw?' · 其中新学 '+sess.cnt.nw+' 张':'')+'<br>最高连对 🔥×'+sess.maxcombo+'。'+(sess.cnt.bad===0?'一张没忘，漂亮。':sess.cnt.ok>=sess.cnt.bad?'忘记的已经塞进忘记本和明天的队列，跑不掉。':'今天先求混个脸熟，明天复习才是重头戏。')+'</div>'}else showCard()}
 function peekPrev(idx){const c=sess.prev[idx];const tierTag=c.tier==='calc'?'<span class="tag calc">计算 · 只练公式</span>':c.tier==='glance'?'<span class="tag glance">眼熟 · 不背</span>':'<span class="tag '+c.priority+'">'+c.priority+' 级</span>';
 document.getElementById('prevbar').innerHTML='';
 document.getElementById('cardbox').innerHTML='<div class="meta"><span class="tag">'+c.num+'</span><span class="tag">'+esc(c.subject)+' · '+esc(c.section)+'</span>'+tierTag+'<span class="tag">回看中</span></div><div class="front">'+esc(c.front)+'</div><div class="back">'+esc(c.coreBack||c.back)+'</div>'+(c.familiarBack?'<div class="fam">眼熟区：'+esc(c.familiarBack)+'</div>':'')+(c.memo?'<div class="memo" style="margin-top:14px"><small>助记口诀</small>'+esc(c.memo)+'</div>':'');
