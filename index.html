@@ -102,6 +102,7 @@ function daysLeft(t){return Math.round((new Date(t)-new Date(today()))/864e5)}
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 function isMastered(c){const p=P[c.num];if(!p)return false;const last=Object.keys(p.hist||{}).sort().pop();return p.streak>=2&&!p.lapse&&last>= '2026-12-08'}
 function dueOf(c){const p=P[c.num];if(!p)return c.day<=Math.min(Math.max(dayIndex(),1),2)?today():addDays(START,c.day-1);if(p.dueMin&&Date.now()<p.dueMin)return null;return p.due}
+function capDue(d,c){const t=today();if(t<='2026-12-10')return d>MASTER_DATE?MASTER_DATE:d;const mx=c.priority==='S'?addDays(t,3):addDays(t,5);let x=d>mx?mx:d;return x>'2026-12-18'?'2026-12-18':x}
 function buildQueue(){const t=today();const due=[],nw=[];
 CARDS.forEach(c=>{if(c.tier==='glance')return;const d=dueOf(c);if(d&&d<=t){(P[c.num]?due:nw).push(c)}});
 due.sort((a,b)=>(dueOf(a)||'').localeCompare(dueOf(b)||''));const pr={S:0,A:1,B:2};nw.sort((a,b)=>pr[a.priority]-pr[b.priority]);
@@ -117,7 +118,7 @@ while(di<due.length)out.push(due[di++]);return out}
 function renderHome(){const core=CARDS.filter(c=>c.tier==='core');const m=core.filter(isMastered).length;const calc=CARDS.filter(c=>c.tier==='calc');const calcOk=calc.filter(c=>P[c.num]&&P[c.num].stage>=1).length;const lap=CARDS.filter(c=>P[c.num]&&P[c.num].lapse).length;const q=buildQueue();const newN=q.filter(c=>!P[c.num]).length;
 document.getElementById('chips').innerHTML='<span class="chip">已掌握 <b>'+m+'</b>/'+core.length+'</span><span class="chip">今日待学 <b>'+q.length+'</b>（新卡 '+newN+'）</span><span class="chip">计算会算 <b>'+calcOk+'</b>/'+calc.length+'</span><span class="chip">忘记本 <b>'+lap+'</b></span><span class="chip">距12/10掌握 <b>'+daysLeft(MASTER_DATE)+'</b> 天</span><span class="chip">距考试 <b>'+daysLeft('2026-12-19')+'</b> 天</span>';
 document.getElementById('progbar').style.width=(core.length?m/core.length*100:0)+'%';
-document.getElementById('progtext').textContent='掌握标准：连续2次「认识」+最近一次在12/8之后+无未清忘记标记';
+document.getElementById('progtext').textContent='调度：墨墨式半衰期模型（每张卡有记忆半衰期，按你的反馈涨/跌，在预计快忘时安排复习）· 掌握标准：连续2次「认识」+最近一次在12/8之后+无未清忘记标记';
 document.getElementById('todayinfo').innerHTML='今天是第 '+Math.max(dayIndex(),1)+' 天。今日队列 '+q.length+' 张（到期复习 '+(q.length-newN)+' + 新卡 '+newN+'）。顺序是打散的：新卡按 S→A→B 分层、层内随机洗牌且同组不连排，复习卡每 3 张新卡插 1 张；点「忘记」的卡约 8 张后在本轮重现、明天必再考。';
 document.getElementById('startbtn').style.display=q.length?'block':'none';
 if(!q.length)document.getElementById('todayinfo').innerHTML='今天没有到期卡 🎉 去总览看看进度，或在浏览里预习。'}
@@ -165,9 +166,13 @@ function rate(r){const c=sess.q[sess.i];const t=today();const p=P[c.num]||{stage
 if(c.tier==='glance'){p.due='9999-12-31';p.reviews=(p.reviews||0)+1;P[c.num]=p;save();next();return}
 if(c.tier==='calc'){if(r==='ok'){p.stage=1;p.due=addDays(t,2)}else{p.stage=0;p.due=addDays(t,1)}p.reviews=(p.reviews||0)+1;P[c.num]=p;save();next();return}
 p.hist[t]=(p.hist[t]||0)+1;p.reviews=(p.reviews||0)+1;
-if(r===1){p.stage=0;p.streak=0;p.lapse=true;p.dueMin=Date.now()+10*60*1000;p.due=addDays(t,1);sess.q.splice(Math.min(sess.i+9,sess.q.length),0,c)}
-else if(r===2){p.stage=Math.max(0,(p.stage<0?0:p.stage)-1);p.streak=0;let d=p.stage<=0?addDays(t,1):addDays(t,2);p.due=d>MASTER_DATE?MASTER_DATE:d;p.dueMin=null}
-else{p.stage=(p.stage<0?0:p.stage)+1;p.streak=(p.streak||0)+1;if(p.streak>=2)p.lapse=false;const lad=[1,2,4];let d=addDays(t,lad[Math.min(p.stage,2)]||4);if(today()<='2026-12-10'&&d>MASTER_DATE)d=MASTER_DATE;p.due=d;p.dueMin=null}
+if(p.h==null)p.h=p.stage>0?p.stage*1.6:0.5;
+const elapsed=p.last?Math.max(0,Math.round((new Date(t)-new Date(p.last))/864e5)):0;
+const prec=Math.pow(2,-elapsed/Math.max(p.h,0.1));
+if(r===1){p.h=Math.max(0.3,p.h*0.3);p.stage=0;p.streak=0;p.lapse=true;p.dueMin=Date.now()+10*60*1000;p.due=addDays(t,1);sess.q.splice(Math.min(sess.i+9,sess.q.length),0,c)}
+else if(r===2){p.h=p.h*1.1;p.streak=0;let iv=Math.max(1,Math.round(p.h*0.35));p.due=capDue(addDays(t,iv),c);p.dueMin=null}
+else{p.h=Math.min(p.h*(2.0+(1-prec)),p.h*3);p.streak=(p.streak||0)+1;if(p.streak>=2)p.lapse=false;let iv=Math.max(1,Math.round(p.h*0.35));p.due=capDue(addDays(t,iv),c);p.dueMin=null}
+p.last=t
 P[c.num]=p;save();next()}
 function next(){sess.prev.push(sess.q[sess.i]);sess.done++;sess.i++;if(sess.i>=sess.q.length){const tt=sess.total;sess=null;document.getElementById('prevbar').innerHTML='';document.getElementById('sess').style.display='none';document.getElementById('empty').style.display='block';renderHome();alert('这一轮学完了 🎉 共 '+tt+' 张')}else showCard()}
 function peekPrev(idx){const c=sess.prev[idx];const tierTag=c.tier==='calc'?'<span class="tag calc">计算 · 只练公式</span>':c.tier==='glance'?'<span class="tag glance">眼熟 · 不背</span>':'<span class="tag '+c.priority+'">'+c.priority+' 级</span>';
