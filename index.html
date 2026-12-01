@@ -60,7 +60,7 @@ summary{font-weight:700;cursor:pointer;font-size:15.5px}
 
 <div id="view-today">
 <div id="empty"><div class="warn" id="todayinfo"></div><button class="bigbtn" id="startbtn" onclick="startSession()">开始今日学习</button></div>
-<div id="sess" style="display:none"><div class="small" id="sessinfo" style="margin-bottom:8px"></div><div class="card" id="cardbox"></div><div id="sessact"></div></div>
+<div id="sess" style="display:none"><div class="small" id="sessinfo" style="margin-bottom:8px"></div><div class="card" id="cardbox"></div><div id="sessact"></div><div id="prevbar"></div></div>
 </div>
 
 <div id="view-over" style="display:none">
@@ -116,7 +116,7 @@ if(!q.length)document.getElementById('todayinfo').innerHTML='今天没有到期�
 function switchView(v){['today','over','browse','lapse'].forEach(x=>{document.getElementById('view-'+x).style.display=v===x?'block':'none';document.getElementById('nav-'+x).className=v===x?'on':''});if(v==='browse')renderBrowse();if(v==='over')renderOver();if(v==='lapse')renderLapse()}
 let sess=null;
 function startSession(){const q=buildQueue();if(!q.length){alert('今天没有到期卡');return}runQueue(q)}
-function runQueue(q){sess={q:q.slice(),i:0,done:0,total:q.length};document.getElementById('empty').style.display='none';document.getElementById('sess').style.display='block';showCard()}
+function runQueue(q){sess={q:q.slice(),i:0,done:0,total:q.length,prev:[]};document.getElementById('empty').style.display='none';document.getElementById('sess').style.display='block';showCard()}
 function skipCard(){if(!sess)return;const c=sess.q.splice(sess.i,1)[0];sess.q.push(c);if(sess.i>=sess.q.length)sess.i=0;showCard()}
 function setMode(m){MODE=m;localStorage.setItem(LSK+'_mode',m);showCard()}
 let czState=[];
@@ -126,7 +126,7 @@ else{it.split(/、/).forEach((x,i,arr)=>{if(arr.length>1){segs.push({t:x,b:1});i
 segs.push({t:'；',b:0})});
 if(segs.length)segs.pop();return segs}
 function czAllOpen(){return czState.every(x=>x)}
-function showCard(){const c=sess.q[sess.i];const p=P[c.num]||{};
+function showCard(){const c=sess.q[sess.i];const p=P[c.num]||{};document.getElementById('prevbar').innerHTML=sess.prev.length?'<button class="skipbtn" onclick="peekPrev(sess.prev.length-1)">← 看上一张（'+sess.prev[sess.prev.length-1].num+' '+esc(sess.prev[sess.prev.length-1].title)+'）</button>':'';
 document.getElementById('sessinfo').textContent='本轮 '+Math.min(sess.done+1,sess.total)+' / '+sess.total+' 张（已评 '+sess.done+'）';
 const tierTag=c.tier==='calc'?'<span class="tag calc">计算 · 只练公式</span>':c.tier==='glance'?'<span class="tag glance">眼熟 · 不背</span>':'<span class="tag '+c.priority+'">'+c.priority+' 级</span>';
 const head='<div class="meta"><span class="tag">'+c.num+'</span><span class="tag">'+esc(c.subject)+' · '+esc(c.section)+'</span>'+tierTag+'<span class="tag">源自 '+c.parentNum+' '+esc(c.parentTitle)+'</span></div><div class="front">'+esc(c.front)+'</div>';
@@ -161,7 +161,12 @@ if(r===1){p.stage=0;p.streak=0;p.lapse=true;p.dueMin=Date.now()+10*60*1000;p.due
 else if(r===2){p.stage=Math.max(0,(p.stage<0?0:p.stage)-1);p.streak=0;let d=p.stage<=0?addDays(t,1):addDays(t,2);p.due=d>MASTER_DATE?MASTER_DATE:d;p.dueMin=null}
 else{p.stage=(p.stage<0?0:p.stage)+1;p.streak=(p.streak||0)+1;if(p.streak>=2)p.lapse=false;const lad=[1,2,4];let d=addDays(t,lad[Math.min(p.stage,2)]||4);if(today()<='2026-12-10'&&d>MASTER_DATE)d=MASTER_DATE;p.due=d;p.dueMin=null}
 P[c.num]=p;save();next()}
-function next(){sess.done++;sess.i++;if(sess.i>=sess.q.length){const tt=sess.total;sess=null;document.getElementById('sess').style.display='none';document.getElementById('empty').style.display='block';renderHome();alert('这一轮学完了 🎉 共 '+tt+' 张')}else showCard()}
+function next(){sess.prev.push(sess.q[sess.i]);sess.done++;sess.i++;if(sess.i>=sess.q.length){const tt=sess.total;sess=null;document.getElementById('prevbar').innerHTML='';document.getElementById('sess').style.display='none';document.getElementById('empty').style.display='block';renderHome();alert('这一轮学完了 🎉 共 '+tt+' 张')}else showCard()}
+function peekPrev(idx){const c=sess.prev[idx];const tierTag=c.tier==='calc'?'<span class="tag calc">计算 · 只练公式</span>':c.tier==='glance'?'<span class="tag glance">眼熟 · 不背</span>':'<span class="tag '+c.priority+'">'+c.priority+' 级</span>';
+document.getElementById('prevbar').innerHTML='';
+document.getElementById('cardbox').innerHTML='<div class="meta"><span class="tag">'+c.num+'</span><span class="tag">'+esc(c.subject)+' · '+esc(c.section)+'</span>'+tierTag+'<span class="tag">回看中</span></div><div class="front">'+esc(c.front)+'</div><div class="back">'+esc(c.coreBack||c.back)+'</div>'+(c.familiarBack?'<div class="fam">眼熟区：'+esc(c.familiarBack)+'</div>':'')+(c.memo?'<div class="memo" style="margin-top:14px"><small>助记口诀</small>'+esc(c.memo)+'</div>':'');
+document.getElementById('sessinfo').textContent='回看上一张（'+(idx+1)+' / '+sess.prev.length+'）· 只看不评';
+document.getElementById('sessact').innerHTML='<div style="display:flex;gap:9px;margin-top:14px">'+(idx>0?'<button class="skipbtn" style="margin-top:0" onclick="peekPrev('+(idx-1)+')">← 再上一张</button>':'')+(idx<sess.prev.length-1?'<button class="skipbtn" style="margin-top:0" onclick="peekPrev('+(idx+1)+')">下一张 →</button>':'')+'<button class="bigbtn" style="margin-top:0" onclick="showCard()">回到当前卡</button></div>'}
 function renderOver(){const core=CARDS.filter(c=>c.tier==='core');const m=core.filter(isMastered).length;const learned=core.filter(c=>P[c.num]).length;const due=buildQueue().length;const lap=CARDS.filter(c=>P[c.num]&&P[c.num].lapse).length;const calc=CARDS.filter(c=>c.tier==='calc');const calcOk=calc.filter(c=>P[c.num]&&P[c.num].stage>=1).length;
 document.getElementById('overbox').innerHTML='<div class="statgrid"><div class="stat"><b>'+m+' / '+core.length+'</b><div class="lb">已掌握（精记卡）</div></div><div class="stat"><b>'+learned+'</b><div class="lb">已学过的卡</div></div><div class="stat"><b>'+due+'</b><div class="lb">今日待学/待复习</div></div><div class="stat"><b>'+lap+'</b><div class="lb">忘记本里的卡</div></div><div class="stat"><b>'+calcOk+' / '+calc.length+'</b><div class="lb">计算卡会算</div></div><div class="stat"><b>'+(today()<START?'未开始':today()<='2026-12-10'?'攻坚期':'保持期')+'</b><div class="lb">当前阶段（12/10 掌握 · 12/19 考试）</div></div></div>';
 const subs=[...new Set(CARDS.map(c=>c.subject))];document.getElementById('oversubj').innerHTML=subs.map(s=>{const cs=core.filter(c=>c.subject===s);const mm=cs.filter(isMastered).length;return '<div class="sbar"><span class="nm">'+esc(s)+'</span><span class="tr"><i style="width:'+(cs.length?mm/cs.length*100:0)+'%"></i></span><span class="ct">'+mm+'/'+cs.length+'</span></div>'}).join('');
