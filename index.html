@@ -106,16 +106,24 @@ function buildQueue(){const t=today();const due=[],nw=[];
 CARDS.forEach(c=>{if(c.tier==='glance')return;const d=dueOf(c);if(d&&d<=t){(P[c.num]?due:nw).push(c)}});
 due.sort((a,b)=>(dueOf(a)||'').localeCompare(dueOf(b)||''));const pr={S:0,A:1,B:2};nw.sort((a,b)=>pr[a.priority]-pr[b.priority]);
 return due.concat(nw)}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=a[i];a[i]=a[j];a[j]=t}return a}
+function scatter(a){for(let i=2;i<a.length;i++){if(a[i].parentNum===a[i-1].parentNum&&a[i-1].parentNum===a[i-2].parentNum){let k=i+1;while(k<a.length&&a[k].parentNum===a[i].parentNum)k++;if(k<a.length){const t=a[i];a[i]=a[k];a[k]=t}}}return a}
+function buildSessionQueue(){const t=today();const due=[],nw=[];
+CARDS.forEach(c=>{if(c.tier==='glance')return;const d=dueOf(c);if(d&&d<=t){(P[c.num]?due:nw).push(c)}});
+const pr={S:0,A:1,B:2};const tiers=[[],[],[]];nw.forEach(c=>tiers[pr[c.priority]].push(c));
+const newSeq=scatter(shuffle(tiers[0])).concat(scatter(shuffle(tiers[1])),scatter(shuffle(tiers[2])));
+shuffle(due);const out=[];let di=0;newSeq.forEach((c,ix)=>{out.push(c);if(ix%3===2&&di<due.length)out.push(due[di++])});
+while(di<due.length)out.push(due[di++]);return out}
 function renderHome(){const core=CARDS.filter(c=>c.tier==='core');const m=core.filter(isMastered).length;const calc=CARDS.filter(c=>c.tier==='calc');const calcOk=calc.filter(c=>P[c.num]&&P[c.num].stage>=1).length;const lap=CARDS.filter(c=>P[c.num]&&P[c.num].lapse).length;const q=buildQueue();const newN=q.filter(c=>!P[c.num]).length;
 document.getElementById('chips').innerHTML='<span class="chip">已掌握 <b>'+m+'</b>/'+core.length+'</span><span class="chip">今日待学 <b>'+q.length+'</b>（新卡 '+newN+'）</span><span class="chip">计算会算 <b>'+calcOk+'</b>/'+calc.length+'</span><span class="chip">忘记本 <b>'+lap+'</b></span><span class="chip">距12/10掌握 <b>'+daysLeft(MASTER_DATE)+'</b> 天</span><span class="chip">距考试 <b>'+daysLeft('2026-12-19')+'</b> 天</span>';
 document.getElementById('progbar').style.width=(core.length?m/core.length*100:0)+'%';
 document.getElementById('progtext').textContent='掌握标准：连续2次「认识」+最近一次在12/8之后+无未清忘记标记';
-document.getElementById('todayinfo').innerHTML='今天是第 '+Math.max(dayIndex(),1)+' 天。今日队列 '+q.length+' 张（到期复习 '+(q.length-newN)+' + 新卡 '+newN+'，新卡按 S→A→B 排）。点「忘记」的卡 10 分钟后在本轮重现、明天必再考。';
+document.getElementById('todayinfo').innerHTML='今天是第 '+Math.max(dayIndex(),1)+' 天。今日队列 '+q.length+' 张（到期复习 '+(q.length-newN)+' + 新卡 '+newN+'）。顺序是打散的：新卡按 S→A→B 分层、层内随机洗牌且同组不连排，复习卡每 3 张新卡插 1 张；点「忘记」的卡约 8 张后在本轮重现、明天必再考。';
 document.getElementById('startbtn').style.display=q.length?'block':'none';
 if(!q.length)document.getElementById('todayinfo').innerHTML='今天没有到期卡 🎉 去总览看看进度，或在浏览里预习。'}
 function switchView(v){['today','over','browse','lapse'].forEach(x=>{document.getElementById('view-'+x).style.display=v===x?'block':'none';document.getElementById('nav-'+x).className=v===x?'on':''});if(v==='browse')renderBrowse();if(v==='over')renderOver();if(v==='lapse')renderLapse()}
 let sess=null;
-function startSession(){const q=buildQueue();if(!q.length){alert('今天没有到期卡');return}runQueue(q)}
+function startSession(){const q=buildSessionQueue();if(!q.length){alert('今天没有到期卡');return}runQueue(q)}
 function runQueue(q){sess={q:q.slice(),i:0,done:0,total:q.length,prev:[]};document.getElementById('empty').style.display='none';document.getElementById('sess').style.display='block';showCard()}
 function skipCard(){if(!sess)return;const c=sess.q.splice(sess.i,1)[0];sess.q.push(c);if(sess.i>=sess.q.length)sess.i=0;showCard()}
 function setMode(m){MODE=m;localStorage.setItem(LSK+'_mode',m);showCard()}
@@ -157,7 +165,7 @@ function rate(r){const c=sess.q[sess.i];const t=today();const p=P[c.num]||{stage
 if(c.tier==='glance'){p.due='9999-12-31';p.reviews=(p.reviews||0)+1;P[c.num]=p;save();next();return}
 if(c.tier==='calc'){if(r==='ok'){p.stage=1;p.due=addDays(t,2)}else{p.stage=0;p.due=addDays(t,1)}p.reviews=(p.reviews||0)+1;P[c.num]=p;save();next();return}
 p.hist[t]=(p.hist[t]||0)+1;p.reviews=(p.reviews||0)+1;
-if(r===1){p.stage=0;p.streak=0;p.lapse=true;p.dueMin=Date.now()+10*60*1000;p.due=addDays(t,1);sess.q.push(c)}
+if(r===1){p.stage=0;p.streak=0;p.lapse=true;p.dueMin=Date.now()+10*60*1000;p.due=addDays(t,1);sess.q.splice(Math.min(sess.i+9,sess.q.length),0,c)}
 else if(r===2){p.stage=Math.max(0,(p.stage<0?0:p.stage)-1);p.streak=0;let d=p.stage<=0?addDays(t,1):addDays(t,2);p.due=d>MASTER_DATE?MASTER_DATE:d;p.dueMin=null}
 else{p.stage=(p.stage<0?0:p.stage)+1;p.streak=(p.streak||0)+1;if(p.streak>=2)p.lapse=false;const lad=[1,2,4];let d=addDays(t,lad[Math.min(p.stage,2)]||4);if(today()<='2026-12-10'&&d>MASTER_DATE)d=MASTER_DATE;p.due=d;p.dueMin=null}
 P[c.num]=p;save();next()}
