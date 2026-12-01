@@ -91,7 +91,7 @@ const CARDS=[{"back": "共产主义者同盟", "coreBack": "共产主义者同�
 const LSK='yiyezhi207v1';
 let START=localStorage.getItem(LSK+'_start')||'2026-12-01';
 let P={};try{P=JSON.parse(localStorage.getItem(LSK)||'{}')}catch(e){P={}}
-let MODE=localStorage.getItem(LSK+'_mode')||'cloze';
+let MODE=localStorage.getItem(LSK+'_mode')||'auto';
 const MASTER_DATE='2026-12-10';
 function save(){localStorage.setItem(LSK,JSON.stringify(P))}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -134,8 +134,8 @@ if(c.tier==='calc'){box.innerHTML=head+'<div class="back">'+esc(c.back)+'</div>'
 act.innerHTML='<div class="rate"><button class="r1" onclick="rate(\'bad\')">不会算</button><button class="r3" onclick="rate(\'ok\')">会算</button></div>';return}
 if(c.tier==='glance'){box.innerHTML=head+'<div class="back">'+esc(c.back)+'</div>';
 act.innerHTML='<button class="bigbtn" onclick="rate(\'glance\')">看过了</button>';return}
-const modebar='<div class="modebar"><button class="'+(MODE==='cloze'?'on':'')+'" onclick="setMode(\'cloze\')">挖空模式</button><button class="'+(MODE==='flip'?'on':'')+'" onclick="setMode(\'flip\')">翻卡模式</button></div>';
-if(MODE==='cloze'){czState=[];const segs=buildCloze(c);let hi=0;const html=segs.map(s=>{if(!s.b)return esc(s.t);const id=hi++;czState.push(false);return '<span class="cz" id="cz'+id+'" onclick="revealCz('+id+')">？？</span>'}).join('');
+const eff=MODE==='auto'?(!P[c.num]?'flip':'cloze'):MODE;const why=MODE==='auto'?(!P[c.num]?'本卡：翻卡 · 新卡先完整学一遍':'本卡：挖空 · 学过的卡练主动回忆'):'';const modebar='<div class="modebar"><button class="'+(MODE==='auto'?'on':'')+'" onclick="setMode(\'auto\')">智能混合</button><button class="'+(MODE==='cloze'?'on':'')+'" onclick="setMode(\'cloze\')">挖空</button><button class="'+(MODE==='flip'?'on':'')+'" onclick="setMode(\'flip\')">翻卡</button></div>'+(why?'<div class="small" style="margin:-4px 0 8px">'+why+'</div>':'');
+if(eff==='cloze'){czState=[];const segs=buildCloze(c);let hi=0;const html=segs.map(s=>{if(!s.b)return esc(s.t);const id=hi++;czState.push(false);return '<span class="cz" id="cz'+id+'" onclick="revealCz('+id+')">？？</span>'}).join('');
 box.innerHTML=modebar+head+'<div class="back" style="border-top:0;margin-top:8px;padding-top:4px">'+html+'</div><div class="small" id="czcount"></div><div id="famzone"></div><div id="memozone"></div>';
 act.innerHTML='<button class="bigbtn" style="background:#57534e" onclick="revealAll()">全部揭开</button><button class="skipbtn" onclick="skipCard()">跳过 · 稍后再来</button><div id="ratezone"></div>';
 updCz(c);return}
